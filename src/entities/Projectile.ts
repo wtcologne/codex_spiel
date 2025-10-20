@@ -17,6 +17,7 @@ export class Projectile extends Phaser.GameObjects.Arc {
   private hasExploded: boolean = false;
   private effects: ParticleEffects;
   private smokeTimer: number = 0;
+  private emoji: Phaser.GameObjects.Text;
   public onExplode?: (x: number, y: number, radius: number, damage: number) => void;
 
   constructor(
@@ -28,10 +29,11 @@ export class Projectile extends Phaser.GameObjects.Arc {
     weaponType: WeaponType,
     wind: number,
     terrain: TerrainSystem,
-    fuse: number = 0
+    fuse: number = 0,
+    symbolOverride?: string
   ) {
     const color = weaponType === WeaponType.BAZOOKA ? 0xff0000 : 0x333333;
-    super(scene, x, y, 4, 0, 360, false, color, 1);
+    super(scene, x, y, 4, 0, 360, false, color, 0); // arc invisible; we render emoji text
     
     this.config = Weapons[weaponType];
     this.wind = wind;
@@ -46,6 +48,24 @@ export class Projectile extends Phaser.GameObjects.Arc {
 
     scene.add.existing(this);
     this.setDepth(5);
+
+    // Emoji visual based on weapon type (or override)
+    const symbol = symbolOverride ?? ((): string => {
+      switch (weaponType) {
+        case WeaponType.BAZOOKA:
+          return '🔴';
+        case WeaponType.GRENADE:
+          return '💣';
+        default:
+          return '🔸';
+      }
+    })();
+    this.emoji = scene.add.text(x, y, symbol, {
+      fontFamily: 'Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, emoji',
+      fontSize: '24px',
+    });
+    this.emoji.setOrigin(0.5);
+    this.emoji.setDepth(6);
   }
 
   public update(delta: number): void {
@@ -69,6 +89,9 @@ export class Projectile extends Phaser.GameObjects.Arc {
       this.effects.createSmokeTrail(this.x, this.y);
       this.smokeTimer = 0;
     }
+
+    // Sync emoji position
+    this.emoji.setPosition(this.x, this.y);
 
     // Check fuse for grenades
     if (this.fuse > 0) {
@@ -102,6 +125,7 @@ export class Projectile extends Phaser.GameObjects.Arc {
     this.effects.createExplosion(this.x, this.y, radius);
     this.effects.createImpact(this.x, this.y);
 
+    this.emoji.destroy();
     this.destroy();
   }
 

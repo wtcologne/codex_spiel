@@ -57,6 +57,9 @@ export class WeaponSystem {
 
     // Create projectile
     const angleRad = angle * Phaser.Math.DEG_TO_RAD;
+    // Emoji override for bazooka: Cats = 🐟, Dogs = 🦴
+    const bazookaEmoji = unit.team === 0 ? '🐟' : '🦴';
+
     const projectile = new Projectile(
       this.scene,
       unit.x,
@@ -66,7 +69,8 @@ export class WeaponSystem {
       weaponType,
       wind,
       this.terrain,
-      fuse
+      fuse,
+      weaponType === WeaponType.BAZOOKA ? bazookaEmoji : undefined
     );
 
     projectile.onExplode = (x, y, radius, damage) => {
@@ -101,8 +105,12 @@ export class WeaponSystem {
     const x = unit.x;
     const y = unit.y + 20;
 
-    // Create visual dynamite
-    const dynamite = this.scene.add.circle(x, y, 6, 0x8b0000);
+    // Create emoji dynamite
+    const dynamite = this.scene.add.text(x, y, '🧨', {
+      fontFamily: 'Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, emoji',
+      fontSize: '22px',
+    });
+    dynamite.setOrigin(0.5);
     dynamite.setDepth(5);
 
     // Fuse timer (3 seconds)
