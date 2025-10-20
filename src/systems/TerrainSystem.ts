@@ -13,6 +13,7 @@ export class TerrainSystem {
   private texture: Phaser.Textures.CanvasTexture;
   private sprite: Phaser.GameObjects.Image | null = null;
   private seed: number;
+  private trees: Phaser.GameObjects.Container[] = [];
 
   constructor(scene: Phaser.Scene, seed: number) {
     this.scene = scene;
@@ -35,32 +36,45 @@ export class TerrainSystem {
     const ctx = this.texture.getContext();
     const imageData = ctx.createImageData(this.width, this.height);
 
-    // Generate terrain silhouette
-    for (let x = 0; x < this.width; x++) {
-      // Create height profile using noise
-      const noiseValue = noise.fbm(x, 4, 0.5);
-      const terrainHeight = Math.floor(this.height * 0.4 + noiseValue * this.height * 0.3);
+    // Colors: surface brown, deeper greener
+    const surfaceBrown = { r: 139, g: 90, b: 43 }; // #8B5A2B
+    const deepGreen = { r: 46, g: 139, b: 87 };   // #2E8B57
+    const topSoilThickness = 12; // pixels of solid brown at the surface
+    const greenDepth = 220;      // depth over which we blend to green
 
-      // Fill from terrain height to bottom
+    // Generate terrain silhouette and color
+    for (let x = 0; x < this.width; x++) {
+      // Height profile using layered noise
+      const noiseValue = noise.fbm(x, 4, 0.5);
+      const terrainHeight = Math.floor(this.height * 0.42 + noiseValue * this.height * 0.28);
+
       for (let y = 0; y < this.height; y++) {
         const index = y * this.width + x;
-        
+        const imgIndex = index * 4;
+
         if (y >= terrainHeight) {
           this.pixelData[index] = 1;
-          
-          // Color gradient for terrain (grass to dirt)
-          const depth = (y - terrainHeight) / (this.height - terrainHeight);
-          const grassColor = { r: 102, g: 204, h: 102 };
-          const dirtColor = { r: 139, g: 90, b: 43 };
-          
-          const imgIndex = index * 4;
-          imageData.data[imgIndex] = Math.floor(grassColor.r + (dirtColor.r - grassColor.r) * depth);
-          imageData.data[imgIndex + 1] = Math.floor(grassColor.g + (dirtColor.g - grassColor.g) * depth);
-          imageData.data[imgIndex + 2] = Math.floor(grassColor.h + (dirtColor.b - grassColor.h) * depth);
+
+          const depth = y - terrainHeight;
+          let r: number, g: number, b: number;
+
+          if (depth <= topSoilThickness) {
+            // Solid brown band at the top
+            r = surfaceBrown.r; g = surfaceBrown.g; b = surfaceBrown.b;
+          } else {
+            // Blend from brown to green as we go deeper
+            const t = Math.max(0, Math.min(1, (depth - topSoilThickness) / greenDepth));
+            r = Math.floor(surfaceBrown.r + (deepGreen.r - surfaceBrown.r) * t);
+            g = Math.floor(surfaceBrown.g + (deepGreen.g - surfaceBrown.g) * t);
+            b = Math.floor(surfaceBrown.b + (deepGreen.b - surfaceBrown.b) * t);
+          }
+
+          imageData.data[imgIndex] = r;
+          imageData.data[imgIndex + 1] = g;
+          imageData.data[imgIndex + 2] = b;
           imageData.data[imgIndex + 3] = 255;
         } else {
           this.pixelData[index] = 0;
-          const imgIndex = index * 4;
           imageData.data[imgIndex + 3] = 0; // Transparent
         }
       }
@@ -74,6 +88,9 @@ export class TerrainSystem {
       this.sprite = this.scene.add.image(this.width / 2, this.height / 2, 'terrain');
       this.sprite.setDepth(-1);
     }
+
+    // Add decorative trees on the surface
+    this.placeTrees();
   }
 
   /**
@@ -170,6 +187,62 @@ export class TerrainSystem {
       this.sprite.destroy();
     }
     this.texture.destroy();
+    this.trees.forEach(t => t.destroy());
+  }
+
+  /**
+   * Place simple decorative trees across the terrain surface
+   */
+  private placeTrees(count: number = 12, minSpacing: number = 90): void {
+    // Clear old trees
+    this.trees.forEach(t => t.destroy());
+    this.trees = [];
+
+    const positions: number[] = [];
+    const tryCount = count * 5;
+    for (let i = 0; i < tryCount && positions.length < count; i++) {
+      const x = Phaser.Math.Between(80, this.width - 80);
+      if (positions.every(px => Math.abs(px - x) >= minSpacing)) {
+        const surfaceY = this.getHeightAt(x);
+        // Only place if there's solid ground and it's not too low
+        if (surfaceY > 0 && surfaceY < this.height - 60) {
+          positions.push(x);
+        }
+      }
+    }
+
+    positions.forEach(x => {
+      const y = this.getHeightAt(x);
+      const tree = this.createTreeAt(x, y);
+      tree.setDepth(-0.5); // behind units, above terrain
+      this.trees.push(tree);
+    });
+  }
+
+  private createTreeAt(x: number, surfaceY: number): Phaser.GameObjects.Container {
+    const container = this.scene.add.container(0, 0);
+
+    // Randomize tree size a bit
+    const trunkHeight = Phaser.Math.Between(26, 40);
+    const trunkWidth = Phaser.Math.Between(6, 8);
+    const canopyRadius = Phaser.Math.Between(14, 22);
+
+    // Trunk
+    const trunk = this.scene.add.rectangle(
+      x,
+      surfaceY - trunkHeight / 2,
+      trunkWidth,
+      trunkHeight,
+      0x8b5a2b
+    );
+
+    // Canopy: three overlapping circles for a simple crown
+    const canopy1 = this.scene.add.circle(x, surfaceY - trunkHeight - canopyRadius * 0.2, canopyRadius, 0x2e8b57);
+    const canopy2 = this.scene.add.circle(x - canopyRadius * 0.6, surfaceY - trunkHeight + 4, canopyRadius * 0.8, 0x3aa76d);
+    const canopy3 = this.scene.add.circle(x + canopyRadius * 0.6, surfaceY - trunkHeight + 4, canopyRadius * 0.8, 0x3aa76d);
+
+    container.add([trunk, canopy1, canopy2, canopy3]);
+    return container;
   }
 }
 

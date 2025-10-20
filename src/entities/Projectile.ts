@@ -17,7 +17,7 @@ export class Projectile extends Phaser.GameObjects.Arc {
   private hasExploded: boolean = false;
   private effects: ParticleEffects;
   private smokeTimer: number = 0;
-  private emoji: Phaser.GameObjects.Text;
+  private symbolText: Phaser.GameObjects.Text;
   public onExplode?: (x: number, y: number, radius: number, damage: number) => void;
 
   constructor(
@@ -33,8 +33,8 @@ export class Projectile extends Phaser.GameObjects.Arc {
     symbolOverride?: string
   ) {
     const color = weaponType === WeaponType.BAZOOKA ? 0xff0000 : 0x333333;
-    super(scene, x, y, 4, 0, 360, false, color, 0); // arc invisible; we render emoji text
-    
+    super(scene, x, y, 4, 0, 360, false, color, 0); // arc invisible; we render a text symbol
+
     this.config = Weapons[weaponType];
     this.wind = wind;
     this.terrain = terrain;
@@ -49,23 +49,24 @@ export class Projectile extends Phaser.GameObjects.Arc {
     scene.add.existing(this);
     this.setDepth(5);
 
-    // Emoji visual based on weapon type (or override)
+    // Symbol based on weapon type (ASCII to avoid encoding issues)
     const symbol = symbolOverride ?? ((): string => {
       switch (weaponType) {
         case WeaponType.BAZOOKA:
-          return '🔴';
+          return '>';
         case WeaponType.GRENADE:
-          return '💣';
+          return 'o';
         default:
-          return '🔸';
+          return '*';
       }
     })();
-    this.emoji = scene.add.text(x, y, symbol, {
-      fontFamily: 'Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, emoji',
-      fontSize: '24px',
+    this.symbolText = scene.add.text(x, y, symbol, {
+      fontFamily: 'Arial, sans-serif',
+      fontSize: '18px',
+      color: '#ffffff',
     });
-    this.emoji.setOrigin(0.5);
-    this.emoji.setDepth(6);
+    this.symbolText.setOrigin(0.5);
+    this.symbolText.setDepth(6);
   }
 
   public update(delta: number): void {
@@ -90,8 +91,8 @@ export class Projectile extends Phaser.GameObjects.Arc {
       this.smokeTimer = 0;
     }
 
-    // Sync emoji position
-    this.emoji.setPosition(this.x, this.y);
+    // Sync symbol position
+    this.symbolText.setPosition(this.x, this.y);
 
     // Check fuse for grenades
     if (this.fuse > 0) {
@@ -103,8 +104,8 @@ export class Projectile extends Phaser.GameObjects.Arc {
     }
 
     // Check collision with terrain or bounds
-    if (this.terrain.isColliding(this.x, this.y) || 
-        this.x < 0 || this.x > 1366 || 
+    if (this.terrain.isColliding(this.x, this.y) ||
+        this.x < 0 || this.x > 1366 ||
         this.y > 768) {
       this.explode();
     }
@@ -125,7 +126,7 @@ export class Projectile extends Phaser.GameObjects.Arc {
     this.effects.createExplosion(this.x, this.y, radius);
     this.effects.createImpact(this.x, this.y);
 
-    this.emoji.destroy();
+    this.symbolText.destroy();
     this.destroy();
   }
 
